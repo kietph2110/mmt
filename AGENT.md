@@ -1,192 +1,115 @@
-# AGENT.md
+# Project Guide
 
-## 1. Project overview
+## Project and sources
 
-- Group 10, Topic 07, course ET4230.
-- Build original simulators for Distance Vector (DV) and Link State (LS), using LSA flooding and Dijkstra for LS.
-- Handle link down, link up, and link cost changes in both protocols.
-- Compare convergence, update traffic, route cost, and hop count. Demonstrate count-to-infinity and the limits of DV mitigations.
-- Use at least three scenarios and vary at least two parameters. Implement all four scenarios in section 6.
-- Submit the report PDF, source, JSON configs, CSV results, plotting scripts, README, slides, and a 3–5 minute demo video or equivalent evidence.
-- Include the five names, role assignments, and contribution logs. Everyone must be able to explain DV and LS in the individual defense.
-- Scoring is 30% report, 40% code, and 30% individual defense. Each student is graded individually.
-- Submit the soft copy three weeks before the end of the semester. The guide gives the archive name `ET4230_HK[ky]_N10_D07.zip`.
-- Use `Nhom10_D07_Huong_dan.pdf` as the assignment source.
+Group 10, Topic 07, ET4230. Build original Distance Vector (DV) and Link State (LS) routing simulations that handle link failures, recovery, and cost changes. Compare convergence, update traffic, route cost, and hop count. Demonstrate count-to-infinity and the limits of DV mitigations. Run all four team scenarios and vary at least two parameters.
 
-## 2. Repository layout
+Use the [assignment guide](docs/Nhom10_D07_Huong_dan.pdf) for project requirements and [plan.md](plan.md) for sprint ownership, handoffs, and progress.
 
-- `src/` — Simulation core owns integration.
-- `src/core.py` — Simulation core.
-- `src/topology.py` — Simulation core.
-- `src/dv.py` — Distance Vector, with count-to-infinity contributing the mitigation flags.
-- `src/ls.py` — Link State.
-- `src/truth.py` — Experiments.
-- `src/runner.py` — Experiments.
-- `configs/` — Experiments owns JSON scenarios, with count-to-infinity supplying S4 topologies and events.
-- `results/` — Experiments owns generated CSV output.
-- `plots/` — Experiments owns experiment plots, with simulation core supplying topology figures and count-to-infinity supplying demo plots.
-- `tests/` — Each role owns tests for its changes. Simulation core owns integration.
-- `report/` — Experiments owns assembly and formatting. Each role owns its assigned sections.
-- `demo/` — Count-to-infinity owns the video and round logs.
-- `README.md` — Simulation core owns setup, run instructions, and version information.
+## Ownership
 
-## 3. Locked conventions
+| Role | Responsibility |
+|---|---|
+| 1 — Simulation core | `src/core.py`, `src/topology.py`, integration tests, topology figures for §3.5, README, and the submission archive. |
+| 2 — Distance Vector | `src/dv.py`, DV tests, and the outgoing-vector interface used by Role 4. |
+| 3 — Link State | `src/ls.py` and tests for routing, LSA flooding, and LSDB resynchronization. |
+| 4 — Count-to-infinity | DV mitigation options, S4 configuration, round logs, demo plots, and the video. |
+| 5 — Experiments | `src/truth.py`, `src/runner.py`, JSON configs in `configs/`, CSVs in `results/`, experiment plots, and report assembly. |
 
-- Time is measured in rounds. A message sent in round `t` is received in round `t+1`.
-- Links are bidirectional, with symmetric positive-integer costs. Live links have no packet loss. Drop messages in flight on a link that goes down.
-- Both endpoints detect a link failure immediately. This simplifies Hello and dead timers.
-- DV sends periodically every `T` rounds. Triggered update is an on/off option. LS emits an LSA on a change.
-- Convergence requires no routing table to change for `2T` consecutive rounds and no LSA to remain in flight.
-- Convergence rounds equal the round of the last table change minus the round of the event.
-- Always check converged routing tables against Dijkstra on the current graph. Convergence alone does not establish correctness.
-- Use `INF = 16` only for the unit-cost count-to-infinity demo. On random graphs, `INF` must exceed the longest path cost, for example `n × max link cost`.
+Each role owns the tests for its code and the report sections assigned in the plan. Role 1 integrates the two protocols, and Roles 1 and 5 verify the integrated runs before collecting experiment data.
 
-## 4. Module interface
+## Simulator contract
 
-- Preserve the signatures below from section 5 of the PDF. The PDF shows the callbacks without `self`.
-- `Node.id` identifies the node. `Node.neighbors` maps each neighbor to its cost. `Node.table` maps each destination to `(cost, next_hop)`.
-- In `on_link_change`, `cost = None` means the link is down.
+Preserve the shared interfaces. A topology is an adjacency mapping from node IDs to neighbor costs. Links are bidirectional and have symmetric positive integer costs. A node exposes its ID through `Node.id` and live neighbor costs through `Node.neighbors`. `Node.table` maps each destination to `(cost, next_hop)`. The team default is `(INF, None)` for an unreachable destination.
 
 ```text
 Message(src, dst, kind, payload, size)
-
-class Node:
-    on_start(t)                  -> list[Message]
-    on_tick(t)                   -> list[Message]
-    on_message(msg, t)           -> list[Message]
-    on_link_change(nbr, cost, t) -> list[Message]
+Node(node_id)
+Node.on_start(t)                  -> list[Message]
+Node.on_tick(t)                   -> list[Message]
+Node.on_message(msg, t)           -> list[Message]
+Node.on_link_change(nbr, cost, t) -> list[Message]
+Simulator(topology, nodes, *, T=1)
+Simulator.schedule_event(t, action, u, v, cost=None)
+Simulator.step()
 ```
 
-Proposed default (owner: role 1, change by team vote). Store `(INF, None)` in `Node.table` for each unreachable destination.
+- At round 0, call `on_start`. In each later round, apply that round's events in input order, deliver messages sent in the preceding round, and call `on_tick`.
+- Schedule events starting at round 1. Each row is `(t, action, u, v, cost)`. Use `None` for a `down` event and a positive integer for an `up` or `cost` event. Update both endpoints before notifying them. Pass `None` to `on_link_change` on failure. Drop in-flight messages on the failed link and deliver all surviving traffic.
+- Count one message per send to a neighbor, including a send later dropped. Set `Message.size` to the number of advertised DV entries or advertised links in an LSA. The simulator exposes cumulative `messages` and `entries`.
+- Set `kind="LSA"` for LSA messages so the simulator tracks them for convergence. `convergence_rounds` becomes available after `2T` consecutive rounds without table changes and once no LSA remains in flight. It reports the last table change round minus the latest event round. The team defaults use the paired DV run's `T` for LS and record zero if the event causes no table changes.
 
-## 5. Module responsibilities and done criteria
+## Protocol behavior
 
-### Role 1 — Simulation core
+### Distance Vector
 
-- Implement `Message`, `Node`, and `Simulator` in `core.py` using the agreed interface.
-- Each round, apply events, deliver messages sent in the preceding round, call `on_tick`, collect new messages, and count messages and entries.
-- Detect convergence and report its round count using section 3.
-- Generate connected random graphs from `n`, average degree, cost mode, and seed. Support chain and triangle topologies.
-- Read events as `(round, down/up/cost change, u, v, cost)`.
-- Draw the A–B–C chain, the topology with a three-node loop, and a sample random graph for report §3.5. Label costs and mark failed links.
-- Integrate the modules, write the README, and assemble the submission archive.
-- Own report chapters 1 and 3, including §3.5, and §7.2, the cover, and the assignment table.
-- Done when a dummy node runs through the simulator, the same seed reproduces results, and the integrated test suite passes.
+- Use distributed Bellman–Ford. Keep the latest vector from each neighbor and recompute the minimum over current neighbors when a vector arrives or a link changes. Clear the stored vector on link failure.
+- Send periodic updates every `T` rounds. With triggered update enabled, also send when the routing table changes.
+- Treat costs at or above `INF` as unreachable. Reserve `INF = 16` for the unit-cost demo. On random topologies, choose `INF` above the largest valid path cost. One bound is `n × max_link_cost`.
 
-### Role 2 — Distance Vector
+### Link State
 
-- Implement distributed Bellman–Ford in `dv.py`. Store the latest vector from each neighbor.
-- On vector receipt or a link change, recompute the minimum over current neighbors. Treat costs at or above `INF` as unreachable.
-- Remove the stored vector for a neighbor when its link goes down.
-- Send periodically every `T` rounds. With triggered updates enabled, send when the routing table changes.
-- Coordinate outgoing vector construction with role 4. Own report §§2.1, 5.1, 6.1, and 6.2 and the DV slides.
-- Done when DV handles link events and matches the hand-computed and random-graph expectations in section 10.
+- Originate an LSA at startup and when an adjacent link changes. Include the origin ID, increasing sequence number, neighbors, and link costs.
+- Keep the latest LSA for each origin. Forward a newer LSA to neighbors other than the sender. Drop stale and duplicate LSAs.
+- Run Dijkstra with `heapq` over links advertised by both endpoints. On link recovery, exchange the full LSDB between the two endpoints.
+- Use *link-state advertisement* for LSA, which is a message. OSPF and IS-IS belong to the Link State family. RIP belongs to the Distance Vector family.
 
-### Role 3 — Link State
+### Count-to-infinity
 
-- Implement LSAs, flooding, the link-state database (LSDB), and Dijkstra in `ls.py`.
-- Originate an LSA at startup and when an adjacent link changes. Increment the sequence number. Include the origin ID, sequence number, neighbors, and link costs.
-- Store only LSAs with a newer sequence number for their origin. Forward them to all neighbors except the sender.
-- Use `heapq` for Dijkstra. Use a link only when both endpoints advertise it.
-- On link up, have both endpoints exchange their entire LSDBs so previously separated components can resynchronize.
-- Own report §§2.3–2.5, 5.2, and 6.3 and the LS slides.
-- Done when LS matches the route expectations in section 10 and passes the LSDB flooding and resynchronization checks.
+- With split horizon, omit destinations whose next hop is the recipient. With poison reverse, advertise those same destinations to the recipient at `INF`.
+- Let the unit-cost A–B–C chain converge, then break B–C. Compare plain DV, split horizon, and poison reverse with triggered update off and on. Run LS on the same case.
+- Record the offset periodic send phases. Log and plot A's and B's cost to C by round. Use a topology with a three-node loop to show when each mitigation can still leave a loop.
 
-### Role 4 — Count-to-infinity
+## Experiments and results
 
-- In outgoing vectors, split horizon omits destinations whose next hop is the recipient. Poison reverse advertises those destinations to the recipient at cost `INF`.
-- Let the unit-cost chain A–B–C converge, then break B–C. Compare plain DV, split horizon, and poison reverse with triggered updates off and on. Run LS as a comparison.
-- Offset the periodic send phases and record the phases used. The schedule affects whether the count-up appears.
-- Log A's and B's cost to C each round and plot those costs against the round number.
-- Build a topology with a three-node loop to demonstrate the limits of split horizon and poison reverse.
-- Own report §§2.2, 5.5, and 7.1 and the demo video.
-- Done when the generated logs and plots demonstrate the count-up, compare the mitigations and LS, and document the three-node loop case.
+| Scenario | Parameters |
+|---|---|
+| S1 — Initial convergence | 10, 20, or 50 nodes. Unit costs or random costs in 1–10 or 1–100. |
+| S2 — Link down and up | 1, 3, 5, or 10 changes. Wait for convergence between changes. |
+| S3 — Update period | DV period `T` of 1, 3, 5, or 10 rounds. |
+| S4 — Count-to-infinity | Use Role 4's topology, event schedule, and DV variants. |
 
-### Role 5 — Experiments
+These parameter values are the proposed settings. Use an average degree around 3–4 for random topologies. Pair DV and LS runs on the same topology, events, and seed. Use at least five seeds per random configuration. The guide recommends 20. Show the mean and standard deviation, with titles, units, and legends on plots.
 
-- Use `networkx` in `truth.py` to compute the reference and check routing tables, route costs, and hop counts.
-- Run scenario configs through `runner.py`. Emit the CSV in section 6 and plot the results with titles, legends, units, and standard-deviation bars.
-- Own report chapter 4, including §4.4, and §§5.3, 5.4, and 6.4. Assemble the report, references, and appendices.
-- Done when S1–S4 produce reproducible results, CSVs and plots are complete, and the report uses the generated data.
-
-## 6. Experiment scenarios and metrics
-
-- **S1 — Initial convergence.** Vary `n` over 10, 20, 50 and cost mode over unit cost, 1–10, and 1–100.
-- **S2 — Link down and up.** Vary the number of changes `k` over 1, 3, 5, 10. Wait for convergence before introducing the next event.
-- **S3 — DV update period.** Vary `T` over 1, 3, 5, 10 rounds.
-- **S4 — Count-to-infinity.** Compare plain DV, split horizon, poison reverse, and triggered update using the demo runs in role 4.
-- Use fixed average degree around 3–4 for the random experiments. Treat the listed values as proposed settings.
-- Run DV and LS on the same topology, events, and seed. Use at least five seeds per random configuration. The guide recommends 20.
-- Report mean and standard deviation across seeds. Include timing, traffic, and route metrics from the simulator and routing tables.
-- `rounds` is the convergence round count in section 3.
-- `messages` counts one send from one node to one neighbor as one message.
-- `entries` totals the transmitted DV vector entries or the advertised links in transmitted LSAs.
-- `correct_ratio` is the number of source–destination pairs that meet the routing correctness rule in section 10 divided by the total number of pairs evaluated.
-- `avg_cost` and `avg_hops` are the mean route cost and hop count when following next hops.
-- Report the §4.4 baselines. Compare both protocols with Dijkstra for correctness and cost, the DV mitigations with plain DV for rounds and messages, and LS with DV for rounds, messages, and entries.
-- Emit the following CSV header in this exact order.
+Use the CSV header below in the given order.
 
 ```csv
 scenario,protocol,variant,n,k,T,cost_mode,seed,rounds,messages,entries,correct_ratio,avg_cost,avg_hops
 ```
 
-Proposed default (owner: role 5, change by team vote). Use JSON keys `scenario`, `protocol`, `variant`, `n`, `k`, `T`, `cost_mode`, `seeds`, and `events`. Set fixed values in each config. Use an integer list for `seeds` and an ordered list of the event tuples from section 5 as JSON arrays for `events`. Apply same-round events in list order.
+- The default JSON keys are `scenario`, `protocol`, `variant`, `n`, `k`, `T`, `cost_mode`, `seeds`, and `events`. Use fixed values per config, an integer list for `seeds`, and event rows in application order.
+- The default is one CSV row per config and seed. In S2, sum `rounds`, `messages`, and `entries` across events, then compute route metrics from the final converged tables. Leave fields empty where they do not apply, including `T` for LS.
+- Exclude source-to-self pairs from route metrics. Compute `correct_ratio` as the fraction of evaluated pairs that pass the routing checks. Count an unreachable pair as correct when the routing table and Dijkstra agree it is unreachable. Compute `avg_cost` and `avg_hops` over reachable pairs with valid next-hop paths.
+- For the baselines in §4.4, compare each protocol with Dijkstra for correctness and route cost. Compare DV mitigations with plain DV for rounds and messages. Compare DV with LS for rounds, messages, and entries.
+- Use `runner.py` to generate experiment CSVs. Regenerate results after any fix that changes them.
 
-Proposed default (owner: role 1, change by team vote). Use the paired DV config's `T` for LS convergence. Record `rounds = 0` for an event that changes no routing table.
+## Testing and verification
 
-Proposed default (owner: role 5, change by team vote). In S2, wait for convergence between events. Write one CSV row per `(config, seed)`. Sum `rounds`, `messages`, and `entries` across events and compute route metrics from the final converged tables. Leave inapplicable CSV fields empty, including `T` for LS.
+Check converged routing tables against Dijkstra on the current topology. A reachable destination needs the correct cost and a next-hop path to the destination with that same cost. Accept any valid equal-cost path. An unreachable destination must be marked unreachable in both the reference and the routing table.
 
-Proposed default (owner: role 5, change by team vote). Exclude self-pairs from `correct_ratio`, `avg_cost`, and `avg_hops`. Count an unreachable pair as correct only when both the Dijkstra reference and the routing table report it as unreachable. Exclude unreachable pairs and invalid next-hop paths from `avg_cost` and `avg_hops`.
+Cover all eight required cases.
 
-## 7. Terminology rules
+1. Compare DV and LS on the same five-node topology against hand-computed routes.
+2. Verify both protocols' converged tables on at least 100 seeded random connected topologies.
+3. Verify unreachable pairs in disconnected topologies.
+4. Rerun with the same seed and check that results match byte for byte.
+5. Test link failure, recovery, and cost changes for both protocols.
+6. Break B–C on the unit-cost chain after convergence with `INF = 16`. Verify plain DV counts up, both mitigation modes send the expected advertisements, and LS avoids a routing loop.
+7. Use the three-node loop to reproduce the limits of split horizon and poison reverse.
+8. Verify LSDB agreement within each connected component, rejection of stale and duplicate LSAs, and resynchronization on link recovery.
 
-- Never write “LSA protocol”.
-- LSA is a link-state advertisement message (bản tin quảng bá trạng thái liên kết).
-- Link State is a routing family. OSPF and IS-IS are Link State protocols.
-- RIP is a Distance Vector protocol.
+Run `python -m pytest` before committing and require passing route checks before collecting report data. Keep tests seeded, offline, and fast. Write test output only in pytest temporary directories. Add a test in the same commit for each new behavior. Keep existing tests enabled and preserve their assertions when fixing code. Correct invalid tests with an explanation in the commit message.
 
-## 8. Coding rules
+## Coding and Git
 
-- Use Python 3.10 or later with pytest, networkx, matplotlib, and pandas as the only external dependencies.
-- Add type hints and keep state on instances or pass it explicitly. Use no global state.
-- Route all randomness through an explicit seed.
-- Restrict `networkx` to `truth.py` and `tests/` for verification. Implement DV, flooding, and Dijkstra in the simulator.
-- Keep fabricated data, secrets, API keys, and build artifacts out of the repo.
-- Cite reused material, code, figures, and algorithms in the references and Appendix E. Declare AI help, including the assignment guide, in Appendix B.
+- Use Python 3.10 or later. The allowed external dependencies are `pytest`, `networkx`, `matplotlib`, and `pandas`. Restrict `networkx` to `src/truth.py` and tests for verification. Implement the routing algorithms in the protocol modules.
+- Use type hints, explicit seeds, and instance or local state. Keep scope limited to the requested change. Keep secrets, API keys, build artifacts, and fabricated results out of the repo.
+- Work on individual branches in the team's private repository and use small commits under the contributor's account. Update `main` through reviewed merges. At the end of the day, push the working branch and record each contribution as `date – task – commit`.
+- Freeze code at the end of Day 4. After the freeze, limit code changes to bug fixes with regression tests and rerun affected experiments.
+- Read the relevant files and assignment sections before editing. Ask before adding dependencies, deleting files, or changing the Node interface or CSV schema. Record unresolved requirements on an `OPEN QUESTION:` line.
 
-## 9. Git workflow
+## Submission
 
-- Use the team's private GitHub repository. Work on a separate branch for each person.
-- Make small commits under your own account and never push directly to `main`.
-- Record each contribution as `date – task – commit`.
-- Push your branch and update your contribution log at the end of the day.
+Submit the report PDF, source, JSON configs, generated CSVs, plotting scripts, README, slides, and a 3–5 minute demo video or equivalent evidence. Include all five names, role assignments, and contribution logs. Cite reused code, figures, and algorithms in the references and Appendix E. Disclose AI assistance, including help with the assignment guide, in Appendix B.
 
-## 10. Testing policy
-
-- Run `pytest` before every commit. A commit with failing tests is forbidden.
-- Every new function or behavior must ship with a test in the same commit.
-- Never weaken, skip, delete, or xfail a test to make it pass. If a test is wrong, fix it and explain why in the commit message.
-- For each reachable `(source, dest)` pair, require the routing table cost to equal the Dijkstra cost on the current graph. Following next hops on that graph must reach `dest` over a path of the same cost. Accept any valid equal-cost path.
-- For each unreachable pair, require both Dijkstra and the routing table to report it as unreachable.
-- Include all eight required suites.
-
-  - **(a)** Check DV and LS against the same hand-computed five-node graph.
-  - **(b)** On at least 100 seeded random connected graphs, apply the routing correctness checks above to every converged DV and LS routing table using networkx Dijkstra.
-  - **(c)** Test disconnected graphs. Both protocols must report unreachable pairs as unreachable and finish without crashing.
-  - **(d)** Run with the same seed and require byte-identical results.
-  - **(e)** Test link down, link up, and link cost changes on both protocols.
-  - **(f)** Break B–C after convergence on the unit-cost chain A–B–C with `INF = 16`. Assert that plain DV counts up. Assert the specified split horizon and poison reverse advertisements and behavior. Assert that LS does not loop in this scenario.
-  - **(g)** Exercise the three-node loop and demonstrate that split horizon and poison reverse can each leave a loop.
-  - **(h)** After LS converges, require all nodes in each connected component to agree on the LSAs originated by nodes in that component. Check that stale and duplicate sequence numbers are dropped and that link up resynchronizes the LSDBs.
-
-- Keep tests fast, seeded, and offline. All test writes must stay inside a pytest temporary directory.
-- Pass the correctness checks before running experiments for the report. Freeze code at the end of Day 4.
-- After the freeze, allow only bug fixes with regression tests. Rerun all affected experiments whenever a fix affects results.
-- Use only `runner.py` output for experiment results. Never hand-edit CSV files.
-
-## 11. Agent behavior rules
-
-- Make only the requested changes. Add no extra abstractions or files.
-- Read the relevant files and assignment sections before editing.
-- Stop and ask before adding a dependency, deleting a file, or changing the Node interface or CSV schema.
-- Record unresolved requirements on an `OPEN QUESTION:` line.
+The archive is named `ET4230_HK[ky]_N10_D07.zip`. Submit the soft copy three weeks before the end of the semester. Every member prepares for the individual defense and can explain DV and LS. The grading weights are 30% report, 40% code, and 30% individual defense.

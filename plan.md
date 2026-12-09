@@ -32,7 +32,7 @@ Bàn giao `src/dv.py`, cấu hình `T` và `INF`, cùng bộ test đạt để N
 - [x] Lưu LSA mới nhất theo node phát trong LSDB. Loại bản cũ và bản trùng, rồi flood bản mới đến các láng giềng khác node vừa gửi.
 - [x] Tính route bằng Dijkstra với `heapq` trên các link được cả hai đầu quảng bá. Khi link nối lại, hai đầu trao đổi toàn bộ LSDB để đồng bộ.
 - [x] Kiểm thử LS trên topology 5 node và ba loại sự kiện link. Sau hội tụ, các node trong cùng thành phần liên thông thống nhất LSA của các node thuộc thành phần đó.
-- [ ] Sau Sprint 1, chạy DV và LS trên fixture `five_node_topology` với `T=1` và `INF=25`. Đổi cost B–C thành 9, ngắt C–D rồi nối lại C–D với cost 1. Chờ hội tụ sau mỗi sự kiện và đối chiếu chi phí, đường đi theo next hop với Dijkstra.
+- [x] Kiểm thử tự động DV và LS trên fixture `five_node_topology` với `T=1` và `INF=25`. Đổi cost B–C thành 9, ngắt C–D rồi nối lại C–D với cost 1. Chờ hội tụ sau mỗi sự kiện và đối chiếu chi phí, đường đi theo next hop với Dijkstra.
 
 Bàn giao `src/ls.py` cùng bộ test đạt cho định tuyến, lọc LSA và đồng bộ LSDB sau khi nối link.
 

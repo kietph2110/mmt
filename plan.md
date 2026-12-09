@@ -28,10 +28,10 @@ Bàn giao `src/dv.py`, cấu hình `T` và `INF`, cùng bộ test đạt để N
 
 ## Sprint 2 — Người 3 — Link State
 
-- [ ] Viết `src/ls.py`. Phát LSA khi khởi động hoặc khi link kề thay đổi. Mỗi LSA mang ID node phát, sequence number, danh sách láng giềng và link cost.
-- [ ] Lưu LSA mới nhất theo node phát trong LSDB. Loại bản cũ và bản trùng, rồi flood bản mới đến các láng giềng khác node vừa gửi.
-- [ ] Tính route bằng Dijkstra với `heapq` trên các link được cả hai đầu quảng bá. Khi link nối lại, hai đầu trao đổi toàn bộ LSDB để đồng bộ.
-- [ ] Kiểm thử cùng topology 5 node của DV và ba loại sự kiện link. Sau hội tụ, các node trong cùng thành phần liên thông phải thống nhất LSA của các node thuộc thành phần đó.
+- [x] Viết `src/ls.py`. Phát LSA khi khởi động hoặc khi link kề thay đổi. Mỗi LSA mang ID node phát, sequence number, danh sách láng giềng và link cost.
+- [x] Lưu LSA mới nhất theo node phát trong LSDB. Loại bản cũ và bản trùng, rồi flood bản mới đến các láng giềng khác node vừa gửi.
+- [x] Tính route bằng Dijkstra với `heapq` trên các link được cả hai đầu quảng bá. Khi link nối lại, hai đầu trao đổi toàn bộ LSDB để đồng bộ.
+- [x] Kiểm thử cùng topology 5 node của DV và ba loại sự kiện link. Sau hội tụ, các node trong cùng thành phần liên thông phải thống nhất LSA của các node thuộc thành phần đó.
 
 Bàn giao `src/ls.py` cùng bộ test đạt cho định tuyến, lọc LSA và đồng bộ LSDB sau khi nối link.
 

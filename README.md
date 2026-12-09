@@ -20,7 +20,7 @@ Sau khi chạy `make venv`, tiếp tục từ dòng thứ hai trong khối lện
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pytest matplotlib
+.\.venv\Scripts\python.exe -m pip install pytest matplotlib networkx
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m plots.draw_topologies
 ```
@@ -30,7 +30,7 @@ python -m venv .venv
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install pytest matplotlib
+python -m pip install pytest matplotlib networkx
 python -m pytest -q
 python -m plots.draw_topologies
 ```

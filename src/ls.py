@@ -1,5 +1,5 @@
 import heapq
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from src.core import Message, Node
 
@@ -29,13 +29,14 @@ def shortest_paths(
 class LinkStateNode(Node):
     # Mỗi nút giữ LSDB = {nút phát: (số thứ tự, {láng giềng: chi phí})}.
     # `inf` là chi phí ghi vào bảng cho đích không tới được.
-    # Bảng chỉ có những nút đã nghe nhắc tới trong LSA nào đó, và không có chính nó.
+    # Bảng có một mục cho mỗi nút khác trong topology.
 
-    def __init__(self, node_id: str, *, inf: int) -> None:
+    def __init__(self, node_id: str, *, inf: int, node_ids: Iterable[str]) -> None:
         if type(inf) is not int or inf <= 0:
             raise ValueError("inf must be a positive integer")
         super().__init__(node_id)
         self.inf = inf
+        self._destinations = tuple(sorted(set(node_ids) - {node_id}))
         self.lsdb: dict[str, tuple[int, dict[str, int]]] = {}
 
     def on_start(self, t: int) -> list[Message]:
@@ -52,10 +53,13 @@ class LinkStateNode(Node):
         return self._flood(origin, exclude=msg.src)
 
     def on_link_change(self, nbr: str, cost: int | None, t: int) -> list[Message]:
-        # Trước khi phát LSA mới, xem trong LSA cũ của mình đã có nbr chưa
-        was_advertised = nbr in self.lsdb.get(self.id, (0, {}))[1]
+        # Simulator đã cập nhật neighbors nên đọc chi phí cũ từ LSA gần nhất.
+        previous_cost = self.lsdb.get(self.id, (0, {}))[1].get(nbr)
+        if previous_cost == cost:
+            return []
+
         messages = self._originate()
-        if cost is not None and not was_advertised:
+        if previous_cost is None and cost is not None:
             # Liên kết mới nối lại: gửi cả LSDB cho nbr để hai phần mạng từng
             # bị tách đồng bộ lại. LSA của chính mình đã gửi ở _originate rồi.
             for origin, (seq, links) in sorted(self.lsdb.items()):
@@ -82,10 +86,8 @@ class LinkStateNode(Node):
         ]
 
     def _recompute(self) -> None:
-        known = set(self.lsdb)
         graph: dict[str, dict[str, int]] = {}
         for origin, (_, links) in self.lsdb.items():
-            known.update(links)
             for other, cost in links.items():
                 # Chỉ dùng liên kết khi cả hai đầu cùng quảng bá, tránh dùng LSA cũ
                 # của nút đã mất liên kết. Nếu hai đầu đang báo chi phí khác nhau
@@ -96,7 +98,7 @@ class LinkStateNode(Node):
 
         paths = shortest_paths(graph, self.id)
         table: dict[str, tuple[int, str | None]] = {}
-        for dest in sorted(known - {self.id}):
+        for dest in self._destinations:
             cost, hop = paths.get(dest, (self.inf, None))
             table[dest] = (cost, hop) if cost < self.inf else (self.inf, None)
         self.table = table

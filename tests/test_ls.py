@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import networkx as nx
 import pytest
 
@@ -9,7 +11,8 @@ MAX_COST = {"unit": 1, "1-10": 10, "1-100": 100}
 
 
 def build(topology: Topology, inf: int) -> Simulator:
-    return Simulator(topology, [LinkStateNode(node_id, inf=inf) for node_id in topology])
+    nodes = [LinkStateNode(node_id, inf=inf, node_ids=topology) for node_id in topology]
+    return Simulator(topology, nodes)
 
 
 def settle(sim: Simulator, min_round: int = 0, limit: int = 2000) -> int:
@@ -42,14 +45,15 @@ def check_tables(sim: Simulator, inf: int) -> None:
     lengths = dict(nx.all_pairs_dijkstra_path_length(graph, weight="cost"))
 
     for src, node in sim.nodes.items():
-        for dst in sim.nodes:
-            if dst == src:
-                continue
-            if dst not in lengths[src]:
-                assert node.table.get(dst, (inf, None)) == (inf, None), (src, dst)
+        destinations = sim.nodes.keys() - {src}
+        assert node.table.keys() == destinations, src
+        for dst in sorted(destinations):
+            expected_cost = lengths[src].get(dst, inf)
+            if expected_cost >= inf:
+                assert node.table[dst] == (inf, None), (src, dst)
                 continue
             cost, _ = node.table[dst]
-            assert cost == lengths[src][dst], (src, dst)
+            assert cost == expected_cost, (src, dst)
             current, total = src, 0
             for _ in range(len(sim.nodes) + 1):
                 if current == dst:
@@ -58,7 +62,7 @@ def check_tables(sim: Simulator, inf: int) -> None:
                 assert hop in sim.nodes[current].neighbors, (src, dst, current)
                 total += sim.nodes[current].neighbors[hop]
                 current = hop
-            assert current == dst and total == lengths[src][dst], (src, dst)
+            assert current == dst and total == expected_cost, (src, dst)
 
 
 def components(sim: Simulator) -> list[set[str]]:
@@ -91,16 +95,8 @@ def snapshot(sim: Simulator) -> str:
 # (a) đồ thị 5 nút tính tay --------------------------------------------------
 
 
-def hand_graph() -> Topology:
-    edges = {("A", "B"): 1, ("A", "C"): 4, ("B", "C"): 2, ("B", "D"): 5, ("C", "D"): 1, ("D", "E"): 3}
-    graph: Topology = {node_id: {} for node_id in "ABCDE"}
-    for (u, v), cost in edges.items():
-        graph[u][v] = graph[v][u] = cost
-    return graph
-
-
-def test_five_node_graph_matches_hand_computed_tables() -> None:
-    sim = build(hand_graph(), inf=25)
+def test_five_node_graph_matches_hand_computed_tables(five_node_topology: Topology) -> None:
+    sim = build(five_node_topology, inf=25)
     settle(sim)
 
     assert sim.nodes["A"].table == {"B": (1, "B"), "C": (3, "B"), "D": (4, "B"), "E": (7, "B")}
@@ -137,11 +133,31 @@ def test_graph_disconnected_from_the_start_reports_unreachable() -> None:
     topology = {"A": {"B": 1}, "B": {"A": 1}, "C": {"D": 2}, "D": {"C": 2}, "E": {}}
     sim = build(topology, inf=10)
     settle(sim)
-    assert sim.nodes["A"].table == {"B": (1, "B")}  # A chưa nghe nói tới C, D, E
-    assert sim.nodes["C"].table == {"D": (2, "D")}
-    assert sim.nodes["E"].table == {}
+    assert sim.nodes["A"].table == {"B": (1, "B"), "C": (10, None), "D": (10, None), "E": (10, None)}
+    assert sim.nodes["C"].table == {"A": (10, None), "B": (10, None), "D": (2, "D"), "E": (10, None)}
+    assert sim.nodes["E"].table == {"A": (10, None), "B": (10, None), "C": (10, None), "D": (10, None)}
+    assert set(sim.nodes["A"].lsdb) == {"A", "B"}
+    assert set(sim.nodes["E"].lsdb) == {"E"}
     check_tables(sim, 10)
     check_lsdb_agreement(sim)
+
+
+def test_single_node_has_no_routes_or_lsa_traffic() -> None:
+    sim = build({"A": {}}, inf=10)
+    settle(sim)
+
+    assert sim.nodes["A"].table == {}
+    assert (sim.messages, sim.entries) == (0, 0)
+
+
+def test_path_cost_equal_to_inf_is_unreachable() -> None:
+    topology = {"A": {"B": 4}, "B": {"A": 4, "C": 6}, "C": {"B": 6}}
+    sim = build(topology, inf=10)
+    settle(sim)
+
+    assert sim.nodes["A"].table == {"B": (4, "B"), "C": (10, None)}
+    assert sim.nodes["C"].table == {"A": (10, None), "B": (6, "B")}
+    check_tables(sim, 10)
 
 
 def test_link_failure_that_partitions_the_graph() -> None:
@@ -178,8 +194,8 @@ def test_same_seed_gives_identical_results() -> None:
 # (e) liên kết đứt, nối lại, đổi chi phí --------------------------------------------------
 
 
-def test_down_up_and_cost_change_keep_tables_correct() -> None:
-    sim = build(hand_graph(), inf=25)
+def test_down_up_and_cost_change_keep_tables_correct(five_node_topology: Topology) -> None:
+    sim = build(five_node_topology, inf=25)
     settle(sim)
 
     assert event(sim, "cost", "B", "C", 9) > 0
@@ -196,15 +212,42 @@ def test_down_up_and_cost_change_keep_tables_correct() -> None:
     check_lsdb_agreement(sim)
 
 
-def test_cost_change_to_the_same_cost_changes_no_table() -> None:
-    sim = build(hand_graph(), inf=25)
+def test_same_cost_event_leaves_routing_and_lsa_traffic_unchanged(five_node_topology: Topology) -> None:
+    sim = build(five_node_topology, inf=25)
     settle(sim)
+    traffic = (sim.messages, sim.entries)
+    tables = {node.id: node.table.copy() for node in sim.nodes.values()}
+    lsdbs = {node.id: deepcopy(node.lsdb) for node in sim.nodes.values()}
+
     assert event(sim, "cost", "A", "B", 1) == 0
+
+    assert (sim.messages, sim.entries) == traffic
+    for node in sim.nodes.values():
+        assert node.table == tables[node.id]
+        assert node.lsdb == lsdbs[node.id]
     check_tables(sim, 25)
 
 
-def test_down_then_up_in_the_same_round() -> None:
-    sim = build(hand_graph(), inf=25)
+def test_cost_change_on_unused_link_still_sends_lsas() -> None:
+    topology = {"A": {"B": 10, "C": 1}, "B": {"A": 10, "C": 1}, "C": {"A": 1, "B": 1}}
+    sim = build(topology, inf=25)
+    settle(sim)
+    messages, entries = sim.messages, sim.entries
+    tables = {node.id: node.table.copy() for node in sim.nodes.values()}
+
+    assert event(sim, "cost", "A", "B", 9) == 0
+
+    assert sim.messages > messages
+    assert sim.entries > entries
+    assert sim.nodes["A"].lsdb["A"] == (2, {"B": 9, "C": 1})
+    assert sim.nodes["B"].lsdb["B"] == (2, {"A": 9, "C": 1})
+    assert all(node.table == tables[node.id] for node in sim.nodes.values())
+    check_tables(sim, 25)
+    check_lsdb_agreement(sim)
+
+
+def test_down_then_up_in_the_same_round(five_node_topology: Topology) -> None:
+    sim = build(five_node_topology, inf=25)
     settle(sim)
     sim.schedule_event(sim.round + 1, "down", "A", "B")
     sim.schedule_event(sim.round + 1, "up", "A", "B", 6)
@@ -212,6 +255,23 @@ def test_down_then_up_in_the_same_round() -> None:
     # Đường thẳng (6) bằng đường A-C-B (4 + 2), chọn next hop nhỏ hơn là "B"
     assert sim.nodes["A"].table["B"] == (6, "B")
     check_tables(sim, 25)
+    check_lsdb_agreement(sim)
+
+
+def test_down_then_up_at_original_cost_in_same_round() -> None:
+    sim = build(chain(("A", "B", "C")), inf=16)
+    settle(sim)
+    tables = {node.id: node.table.copy() for node in sim.nodes.values()}
+
+    t = sim.round + 1
+    sim.schedule_event(t, "down", "B", "C")
+    sim.schedule_event(t, "up", "B", "C", 1)
+    settle(sim, min_round=t)
+
+    assert sim.nodes["B"].lsdb["B"] == (3, {"A": 1, "C": 1})
+    assert sim.nodes["C"].lsdb["C"] == (3, {"B": 1})
+    assert all(node.table == tables[node.id] for node in sim.nodes.values())
+    check_tables(sim, 16)
     check_lsdb_agreement(sim)
 
 
@@ -258,7 +318,7 @@ def lsa_message(src: str, dst: str, origin: str, seq: int, links: dict[str, int]
 
 
 def test_stale_and_duplicate_sequence_numbers_are_dropped() -> None:
-    node = LinkStateNode("B", inf=10)
+    node = LinkStateNode("B", inf=10, node_ids=("A", "B", "C", "X"))
     node.neighbors = {"A": 1, "C": 1}
     node.on_start(0)
 
@@ -276,7 +336,7 @@ def test_stale_and_duplicate_sequence_numbers_are_dropped() -> None:
 
 
 def test_originated_lsa_increments_sequence_and_lists_neighbors() -> None:
-    node = LinkStateNode("B", inf=10)
+    node = LinkStateNode("B", inf=10, node_ids=("A", "B", "C"))
     node.neighbors = {"C": 2, "A": 1}
     first = node.on_start(0)
     assert node.lsdb["B"] == (1, {"A": 1, "C": 2})
@@ -299,6 +359,9 @@ def test_link_up_resynchronizes_separated_components() -> None:
 
     assert sim.nodes["A"].lsdb["C"][0] < sim.nodes["C"].lsdb["C"][0]  # A đang giữ LSA cũ
     assert sim.nodes["D"].lsdb["A"][0] < sim.nodes["A"].lsdb["A"][0]
+    assert sim.nodes["A"].table["D"] == (40, None)
+    assert sim.nodes["D"].table["A"] == (40, None)
+    check_tables(sim, 40)
     check_lsdb_agreement(sim)
 
     event(sim, "up", "B", "C", 2)
@@ -312,11 +375,11 @@ def test_link_up_resynchronizes_separated_components() -> None:
 
 def test_link_state_node_rejects_invalid_inf() -> None:
     with pytest.raises(ValueError):
-        LinkStateNode("A", inf=0)
+        LinkStateNode("A", inf=0, node_ids=("A",))
 
 
 def test_link_is_used_only_when_both_endpoints_advertise_it() -> None:
-    node = LinkStateNode("A", inf=10)
+    node = LinkStateNode("A", inf=10, node_ids=("A", "B", "C"))
     node.neighbors = {"B": 1}
     node.on_start(0)
 

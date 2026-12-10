@@ -47,15 +47,33 @@ Lệnh chạy `plots.draw_topologies` tạo ba file PDF vector cho mục 3.5 tro
 
 Thêm `--output-dir` kèm đường dẫn để lưu hình vào thư mục khác.
 
+## Kịch bản S4 — Count-to-infinity
+
+Sau khi kích hoạt môi trường ảo, chạy hai lệnh sau từ thư mục gốc của dự án.
+
+```sh
+python -m src.s4
+python -m plots.s4_plots
+```
+
+- `src.s4` ghi hai file vào `results/`. `s4_rounds.csv` chứa chi phí và next hop của từng node theo từng round. `s4_summary.csv` chứa số round hội tụ, số message, số entry và số round có vòng lặp của từng lượt chạy. Lệnh cũng in bảng tóm tắt ra màn hình.
+- `plots.s4_plots` đọc hai file CSV trên rồi lưu ba PDF vào `plots/figures/`, nên cần chạy `src.s4` trước. `s4-chain-cost.pdf` so sánh chi phí từ A và B đến C khi tắt và bật triggered update. `s4-loop-cost.pdf` minh họa vòng ba node. `s4-summary.pdf` so sánh DV và LS với cùng ngưỡng ổn định `2T` tại `T=3`.
+
+`src.s4` nhận `--output-dir <thư_mục>` để ghi CSV vào thư mục khác. `plots.s4_plots` nhận `--input-dir <thư_mục>` để đọc CSV từ thư mục khác và `--output-dir <thư_mục>` để lưu hình vào thư mục khác.
+
 ## Cấu trúc thư mục
 
 ```text
 .
 ├── src/
 │   ├── core.py                     # Chạy mô phỏng theo round, xử lý sự kiện và đo hội tụ
+│   ├── dv.py                       # Distance Vector, split horizon, poison reverse, triggered update
+│   ├── ls.py                       # Link State: LSA, flooding, LSDB và Dijkstra
+│   ├── s4.py                       # Kịch bản S4 count-to-infinity, ghi CSV theo round
 │   └── topology.py                 # Tạo topology dạng chuỗi, tam giác và ngẫu nhiên
 ├── plots/
 │   ├── draw_topologies.py          # Tạo các hình PDF cho mục 3.5
+│   ├── s4_plots.py                 # Vẽ hình S4 từ CSV trong results/
 │   └── figures/
 │       ├── chain.pdf               # Hình chuỗi A–B–C
 │       ├── triangle.pdf            # Hình vòng ba node
@@ -65,7 +83,12 @@ Thêm `--output-dir` kèm đường dẫn để lưu hình vào thư mục khác
 ├── report/
 │   └── Chuong1_Chuong3.docx        # Bản thảo Chương 1 và Chương 3
 ├── tests/
+│   ├── conftest.py                 # Fixture topology 5 node dùng chung
 │   ├── test_core.py                # Kiểm thử giao diện node và giao thông điệp
+│   ├── test_dv.py                  # Kiểm thử DV, đối chiếu Dijkstra và tích hợp DV–LS
+│   ├── test_ls.py                  # Kiểm thử LSA, flooding, LSDB và đồng bộ khi nối link
+│   ├── test_s4.py                  # Kiểm thử count-to-infinity và file CSV của S4
+│   ├── test_s4_plots.py            # Kiểm thử lệnh và nội dung hình S4
 │   ├── test_simulator_events.py    # Kiểm thử sự kiện liên kết, bộ đếm và hội tụ
 │   ├── test_topology.py            # Kiểm thử các dạng topology và khả năng tái tạo theo seed
 │   └── test_topology_figures.py    # Kiểm tra lệnh tạo đủ ba tệp PDF

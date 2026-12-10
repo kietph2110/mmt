@@ -11,18 +11,27 @@ class DVNode(Node):
         inf: int,
         *,
         period: int = 1,
+        phase: int = 0,
         split_horizon: bool = False,
         poison_reverse: bool = False,
         triggered: bool = False,
     ) -> None:
+        if type(inf) is not int or inf <= 0:
+            raise ValueError("inf must be a positive integer")
+        if type(period) is not int or period <= 0:
+            raise ValueError("period must be a positive integer")
+        if type(phase) is not int or not 0 <= phase < period:
+            raise ValueError("phase must be an integer in [0, period)")
         super().__init__(node_id)
         self.all_nodes = sorted(all_nodes)
         self.inf = inf
         self.period = period
+        # Gửi định kỳ ở các round t có (t - phase) chia hết cho period.
+        self.phase = phase
         self.split_horizon = split_horizon
         self.poison_reverse = poison_reverse
         self.triggered = triggered
-        self.link_cost: dict[str, int] = {}   # chi phí liên kết trước khi đổi
+        self._neighbor_vectors: dict[str, dict[str, int]] = {}
 
     # ---------- tạo và gửi vector ----------
     def vector_for(self, n: str) -> dict[str, int]:
@@ -45,59 +54,54 @@ class DVNode(Node):
             msgs.append(Message(self.id, n, "DV", vec, len(vec)))
         return msgs
 
+    def _recompute(self) -> bool:
+        neighbors = [
+            (nbr, cost, self._neighbor_vectors.get(nbr, {}))
+            for nbr, cost in sorted(self.neighbors.items())
+        ]
+        table: dict[str, tuple[int, str | None]] = {
+            dst: (self.inf, None) for dst in self.all_nodes
+        }
+        table[self.id] = (0, None)
+        for dst in table:
+            if dst == self.id:
+                continue
+            best_cost, best_hop = self.inf, None
+            previous_hop = self.table.get(dst, (self.inf, None))[1]
+            for nbr, link_cost, vector in neighbors:
+                # Có thể đi thẳng đến láng giềng trước khi nhận vector của nó.
+                cost = link_cost if dst == nbr else link_cost + vector.get(dst, self.inf)
+                if cost >= self.inf:
+                    continue
+                if cost < best_cost or (cost == best_cost and nbr == previous_hop):
+                    best_cost, best_hop = cost, nbr
+            table[dst] = (best_cost, best_hop)
+
+        if table == self.table:
+            return False
+        self.table = table
+        return True
+
     # ---------- các hàm callback do Simulator gọi ----------
     def on_start(self, t: int) -> list[Message]:
-        self.link_cost = dict(self.neighbors)
-        for d in self.all_nodes:
-            self.table[d] = (self.inf, None)       # đích chưa biết
-        self.table[self.id] = (0, None)            # chính nút: next hop None
-        for n, c in self.neighbors.items():
-            self.table[n] = (min(c, self.inf), n)
+        self._neighbor_vectors.clear()
+        self._recompute()
         return self.advertise()
 
     def on_tick(self, t: int) -> list[Message]:
-        return self.advertise() if t % self.period == 0 else []
+        return self.advertise() if (t - self.phase) % self.period == 0 else []
 
     def on_message(self, msg: Message, t: int) -> list[Message]:
-        v, vec = msg.src, msg.payload
-        if v not in self.neighbors:                # liên kết vừa đứt: bỏ
+        nbr = msg.src
+        if nbr not in self.neighbors:
             return []
-        link = self.neighbors[v]
-        changed = False
-        for d in sorted(set(vec) | set(self.table)):
-            if d == self.id:
-                continue
-            via_v = min(self.inf, link + vec.get(d, self.inf))
-            cur_cost, cur_nh = self.table.get(d, (self.inf, None))
-            new = None
-            if cur_nh == v:
-                # Đường hiện tại đi qua v: PHẢI theo v dù cost tăng.
-                if via_v != cur_cost:
-                    new = (via_v, v) if via_v < self.inf else (self.inf, None)
-            elif via_v < cur_cost:
-                new = (via_v, v)
-            if new is not None:
-                self.table[d] = new
-                changed = True
-        return self.advertise() if (changed and self.triggered) else []
+
+        self._neighbor_vectors[nbr] = dict(msg.payload)
+        changed = self._recompute()
+        return self.advertise() if self.triggered and changed else []
 
     def on_link_change(self, nbr: str, cost: int | None, t: int) -> list[Message]:
-        # Simulator đã cập nhật self.neighbors; chi phí cũ lấy từ self.link_cost.
-        old = self.link_cost.get(nbr)
-        if cost is None:                           # liên kết đứt
-            self.link_cost.pop(nbr, None)
-            for d, (_, nh) in list(self.table.items()):
-                if nh == nbr:
-                    self.table[d] = (self.inf, None)
-        else:
-            self.link_cost[nbr] = cost
-            if old is None:                        # liên kết hồi phục
-                if cost < self.table[nbr][0]:
-                    self.table[nbr] = (cost, nbr)
-            else:                                  # đổi chi phí
-                delta = cost - old
-                for d, (c, nh) in list(self.table.items()):
-                    if nh == nbr:
-                        nc = c + delta
-                        self.table[d] = (nc, nbr) if nc < self.inf else (self.inf, None)
-        return self.advertise() if self.triggered else []
+        if cost is None:
+            self._neighbor_vectors.pop(nbr, None)
+        changed = self._recompute()
+        return self.advertise() if self.triggered and changed else []

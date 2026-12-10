@@ -1,52 +1,76 @@
+"""Kịch bản S4: count-to-infinity.
+
+Cho mạng hội tụ, ngắt một liên kết rồi ghi chi phí và next hop đến đích theo từng
+round cho đến khi hội tụ lại. Chạy DV thường, split horizon, poison reverse (tắt và
+bật triggered update) và LS trên cùng kịch bản.
+"""
+
 import csv
 from argparse import ArgumentParser
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from src.core import Message, Node, Simulator
+from src.core import Node, Simulator
 from src.dv import DVNode
 from src.ls import LinkStateNode
 from src.topology import Topology, chain
 
 INF = 16
+TRIANGLE_INF = 20
 
-# ten bien the -> (split_horizon, poison_reverse, triggered)
-VARIANTS = {
-    "plain": (False, False, False),
-    "split_horizon": (True, False, False),
-    "poison_reverse": (False, True, False),
-    "plain+triggered": (False, False, True),
-    "split_horizon+triggered": (True, False, True),
-    "poison_reverse+triggered": (False, True, True),
-    "ls": (False, False, False),
+# Tên biến thể DV -> cờ truyền vào DVNode.
+DV_VARIANTS: dict[str, dict[str, bool]] = {
+    "plain": {},
+    "split_horizon": {"split_horizon": True},
+    "poison_reverse": {"poison_reverse": True},
+    "plain+triggered": {"triggered": True},
+    "split_horizon+triggered": {"split_horizon": True, "triggered": True},
+    "poison_reverse+triggered": {"poison_reverse": True, "triggered": True},
 }
+LS_VARIANT = "ls"
+VARIANTS = (*DV_VARIANTS, LS_VARIANT)
+
+# Mỗi phần tử là (T, pha gửi định kỳ của từng node). T = 1 thì không thể lệch pha.
+Setting = tuple[int, dict[str, int]]
+SETTINGS: list[Setting] = [(1, {}), (3, {"A": 0, "B": 1, "C": 2, "D": 0})]
 
 LOG_HEADER = ["topology", "variant", "T", "phases", "round", "node", "dest", "cost", "next_hop"]
+SUMMARY_HEADER = ["topology", "variant", "T", "phases", "rounds", "messages", "entries", "loop_rounds"]
+LOG_FILE = "s4_rounds.csv"
+SUMMARY_FILE = "s4_summary.csv"
+
+# (round tính từ round đứt liên kết, node, chi phí đến đích, next hop). Round -1 là
+# trạng thái đã hội tụ ngay trước khi đứt.
+LogRow = tuple[int, str, int, str | None]
 
 
 def triangle_with_tail(cost: int = 1) -> Topology:
-    # vong A-B-C, D chi noi vao C
+    # A đến D qua B trước khi đứt C–D, để C có thể học lại đường qua A.
     graph = chain(("A", "B", "C", "D"), cost)
-    graph["A"]["C"] = graph["C"]["A"] = cost
+    graph["A"]["C"] = graph["C"]["A"] = 3 * cost
     return graph
 
 
-# (ten topo, ham tao topo, link bi cat, dich)
-CASES = [
-    ("chain", chain, ("B", "C"), "C"),
-    ("triangle_with_tail", triangle_with_tail, ("C", "D"), "D"),
-]
+@dataclass(frozen=True)
+class S4Case:
+    name: str
+    topology: Topology
+    cut: tuple[str, str]
+    dest: str
+    inf: int
+
+    def __post_init__(self) -> None:
+        u, v = self.cut
+        if v not in self.topology.get(u, {}):
+            raise ValueError(f"No link {u!r}-{v!r} in topology")
+        if self.dest not in self.topology:
+            raise ValueError(f"Unknown destination {self.dest!r}")
 
 
-class PhasedDVNode(DVNode):
-    # DVNode gui khi t % period == 0, o day cho moi nut lech di `phase` round
-    def __init__(self, node_id: str, all_nodes: list[str], inf: int, *, phase: int = 0,
-                 **kwargs: bool | int) -> None:
-        super().__init__(node_id, all_nodes, inf, **kwargs)
-        self.phase = phase
-
-    def on_tick(self, t: int) -> list[Message]:
-        return self.advertise() if (t - self.phase) % self.period == 0 else []
+CHAIN_CASE = S4Case("chain", chain(), ("B", "C"), "C", INF)
+TRIANGLE_CASE = S4Case("triangle_with_tail", triangle_with_tail(), ("C", "D"), "D", TRIANGLE_INF)
+CASES = (CHAIN_CASE, TRIANGLE_CASE)
 
 
 @dataclass
@@ -55,93 +79,95 @@ class S4Result:
     variant: str
     T: int
     phases: dict[str, int]
+    dest: str
     rounds: int
     messages: int
     entries: int
-    # moi dong: (round tinh tu su kien, node, cost, next_hop)
-    log: list[tuple[int, str, int, str | None]] = field(default_factory=list)
+    log: list[LogRow] = field(default_factory=list)
 
 
-def make_nodes(
-    topology: Topology, variant: str, *, T: int, phases: dict[str, int], inf: int
-) -> list[Node]:
-    if variant not in VARIANTS:
-        raise ValueError(f"Unknown variant {variant!r}")
-    if variant == "ls":
-        return [LinkStateNode(node_id, inf=inf, node_ids=list(topology)) for node_id in topology]
-
-    split_horizon, poison_reverse, triggered = VARIANTS[variant]
+def make_nodes(case: S4Case, variant: str, *, T: int, phases: dict[str, int]) -> list[Node]:
+    node_ids = sorted(case.topology)
+    if variant == LS_VARIANT:
+        return [LinkStateNode(n, inf=case.inf, node_ids=node_ids) for n in node_ids]
+    flags = DV_VARIANTS[variant]
     return [
-        PhasedDVNode(
-            node_id, list(topology), inf, phase=phases.get(node_id, 0), period=T,
-            split_horizon=split_horizon, poison_reverse=poison_reverse, triggered=triggered,
-        )
-        for node_id in topology
+        DVNode(n, node_ids, case.inf, period=T, phase=phases.get(n, 0), **flags)
+        for n in node_ids
     ]
 
 
-def run_until_converged(sim: Simulator, min_round: int, limit: int) -> int:
+def run_until_converged(
+    sim: Simulator, limit: int, after_step: Callable[[], None] = lambda: None
+) -> int:
     for _ in range(limit):
         sim.step()
-        if sim.round >= min_round and sim.convergence_rounds is not None:
+        after_step()
+        if sim.convergence_rounds is not None:
             return sim.convergence_rounds
     raise RuntimeError(f"No convergence after {limit} rounds")
 
 
+def snapshot(sim: Simulator, case: S4Case, round_no: int) -> list[LogRow]:
+    rows = []
+    for node_id, node in sim.nodes.items():
+        if node_id != case.dest:
+            cost, next_hop = node.table.get(case.dest, (case.inf, None))
+            rows.append((round_no, node_id, min(cost, case.inf), next_hop))
+    return rows
+
+
 def run_s4(
-    topology: Topology,
-    cut: tuple[str, str],
-    dest: str,
+    case: S4Case,
     variant: str,
     *,
     T: int = 1,
     phases: dict[str, int] | None = None,
-    inf: int = INF,
     limit: int = 500,
-    name: str = "",
 ) -> S4Result:
-    phases = phases or {}
-    u, v = cut
-    if v not in topology.get(u, {}):
-        raise ValueError(f"No link {u!r}-{v!r} in topology")
-    if dest not in topology:
-        raise ValueError(f"Unknown destination {dest!r}")
+    phases = dict(phases or {})
+    if variant not in VARIANTS:
+        raise ValueError(f"Unknown variant {variant!r}")
     for node_id, phase in phases.items():
-        if node_id not in topology or type(phase) is not int or not 0 <= phase < T:
+        if node_id not in case.topology or type(phase) is not int or not 0 <= phase < T:
             raise ValueError(f"Bad phase for node {node_id!r}")
 
-    sim = Simulator(topology, make_nodes(topology, variant, T=T, phases=phases, inf=inf), T=T)
-    run_until_converged(sim, 0, limit)
+    sim = Simulator(case.topology, make_nodes(case, variant, T=T, phases=phases), T=T)
+    run_until_converged(sim, limit)
 
     messages_before, entries_before = sim.messages, sim.entries
     event_round = sim.round + 1
-    log = snapshot(sim, dest, -1, inf)  # trang thai truoc khi dut
-    sim.schedule_event(event_round, "down", u, v)
-
-    # khong dung run_until_converged o day vi can ghi log sau moi round
-    for _ in range(limit):
-        sim.step()
-        log += snapshot(sim, dest, sim.round - event_round, inf)
-        if sim.convergence_rounds is not None:
-            break
-    else:
-        raise RuntimeError(f"No convergence after {limit} rounds")
+    sim.schedule_event(event_round, "down", *case.cut)
+    log = snapshot(sim, case, -1)
+    rounds = run_until_converged(
+        sim, limit, lambda: log.extend(snapshot(sim, case, sim.round - event_round))
+    )
 
     return S4Result(
-        name, variant, T, dict(phases), sim.convergence_rounds,
-        sim.messages - messages_before, sim.entries - entries_before, log,
+        topology=case.name,
+        variant=variant,
+        T=T,
+        phases=phases,
+        dest=case.dest,
+        rounds=rounds,
+        messages=sim.messages - messages_before,
+        entries=sim.entries - entries_before,
+        log=log,
     )
 
 
-def snapshot(
-    sim: Simulator, dest: str, round_no: int, inf: int
-) -> list[tuple[int, str, int, str | None]]:
-    rows = []
-    for node_id, node in sim.nodes.items():
-        if node_id != dest:
-            cost, next_hop = node.table.get(dest, (inf, None))
-            rows.append((round_no, node_id, min(cost, inf), next_hop))
-    return rows
+def run_all(settings: Iterable[Setting] = SETTINGS) -> list[S4Result]:
+    # LS không có pha gửi định kỳ nên chỉ chạy một lần cho mỗi T, dùng cùng ngưỡng 2T.
+    results = []
+    for case in CASES:
+        ls_periods: set[int] = set()
+        for T, phases in settings:
+            used = {n: p for n, p in phases.items() if n in case.topology}
+            results += [run_s4(case, v, T=T, phases=used) for v in DV_VARIANTS]
+            if T not in ls_periods:
+                ls_periods.add(T)
+                results.append(run_s4(case, LS_VARIANT, T=T))
+    return results
 
 
 def has_loop(next_hops: dict[str, str | None]) -> bool:
@@ -157,7 +183,7 @@ def has_loop(next_hops: dict[str, str | None]) -> bool:
 
 
 def loop_rounds(result: S4Result) -> list[int]:
-    # cac round ma bang dinh tuyen co vong lap
+    # Các round mà next hop đến đích tạo thành vòng lặp.
     by_round: dict[int, dict[str, str | None]] = {}
     for round_no, node_id, _, next_hop in result.log:
         by_round.setdefault(round_no, {})[node_id] = next_hop
@@ -168,35 +194,58 @@ def phases_text(phases: dict[str, int]) -> str:
     return ";".join(f"{node_id}={phase}" for node_id, phase in sorted(phases.items()))
 
 
-def write_round_log(results: list[S4Result], path: Path, dests: dict[str, str]) -> None:
-    with path.open("w", newline="", encoding="utf-8") as f:
+def parse_phases(text: str) -> dict[str, int]:
+    pairs = (item.split("=") for item in text.split(";") if item)
+    return {node_id: int(phase) for node_id, phase in pairs}
+
+
+def write_results(results: list[S4Result], output_dir: Path) -> None:
+    with (output_dir / LOG_FILE).open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(LOG_HEADER)
         for res in results:
+            key = [res.topology, res.variant, res.T, phases_text(res.phases)]
             for round_no, node_id, cost, next_hop in res.log:
-                writer.writerow([
-                    res.topology, res.variant, res.T, phases_text(res.phases),
-                    round_no, node_id, dests[res.topology], cost, next_hop or "",
-                ])
+                writer.writerow([*key, round_no, node_id, res.dest, cost, next_hop or ""])
+
+    with (output_dir / SUMMARY_FILE).open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(SUMMARY_HEADER)
+        for res in results:
+            writer.writerow([
+                res.topology, res.variant, res.T, phases_text(res.phases),
+                res.rounds, res.messages, res.entries, len(loop_rounds(res)),
+            ])
 
 
-def run_all(settings: list[tuple[int, dict[str, int]]]) -> list[S4Result]:
+def read_results(input_dir: Path) -> list[S4Result]:
+    # Đọc lại kết quả do write_results ghi, theo thứ tự trong file tóm tắt.
+    logs: dict[tuple[str, str, str, str], list[LogRow]] = {}
+    dests: dict[tuple[str, str, str, str], str] = {}
+    with (input_dir / LOG_FILE).open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = (row["topology"], row["variant"], row["T"], row["phases"])
+            dests[key] = row["dest"]
+            logs.setdefault(key, []).append(
+                (int(row["round"]), row["node"], int(row["cost"]), row["next_hop"] or None)
+            )
+
     results = []
-    for name, make_topology, cut, dest in CASES:
-        topology = make_topology()
-        for T, phases in settings:
-            for variant in VARIANTS:
-                if variant == "ls" and T != settings[0][0]:
-                    continue  # LS khong co T, chi chay 1 lan
-                used = {k: p for k, p in phases.items() if k in topology}
-                results.append(
-                    run_s4(topology, cut, dest, variant, T=T, phases=used, name=name)
-                )
+    with (input_dir / SUMMARY_FILE).open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = (row["topology"], row["variant"], row["T"], row["phases"])
+            results.append(S4Result(
+                topology=row["topology"],
+                variant=row["variant"],
+                T=int(row["T"]),
+                phases=parse_phases(row["phases"]),
+                dest=dests[key],
+                rounds=int(row["rounds"]),
+                messages=int(row["messages"]),
+                entries=int(row["entries"]),
+                log=logs[key],
+            ))
     return results
-
-
-# T = 1 thi khong co lech pha; T = 3 thi cho cac nut gui lech nhau
-SETTINGS = [(1, {}), (3, {"A": 0, "B": 1, "C": 2, "D": 0})]
 
 
 def main() -> None:
@@ -205,15 +254,15 @@ def main() -> None:
     output = parser.parse_args().output_dir
     output.mkdir(parents=True, exist_ok=True)
 
-    results = run_all(SETTINGS)
-    dests = {name: dest for name, _, _, dest in CASES}
-    write_round_log(results, output / "s4_rounds.csv", dests)
+    results = run_all()
+    write_results(results, output)
 
-    header = ["topology", "variant", "T", "rounds", "msgs", "entries", "loop"]
-    print(f"{header[0]:<20}{header[1]:<26}" + "".join(f"{h:>8}" for h in header[2:]))
+    print(f"{'topology':<20}{'variant':<26}{'T':>4}{'rounds':>8}{'msgs':>8}{'entries':>8}{'loop':>6}")
     for res in results:
-        numbers = [res.T, res.rounds, res.messages, res.entries, len(loop_rounds(res))]
-        print(f"{res.topology:<20}{res.variant:<26}" + "".join(f"{x:>8}" for x in numbers))
+        print(
+            f"{res.topology:<20}{res.variant:<26}{res.T:>4}{res.rounds:>8}"
+            f"{res.messages:>8}{res.entries:>8}{len(loop_rounds(res)):>6}"
+        )
 
 
 if __name__ == "__main__":

@@ -337,3 +337,21 @@ def test_deterministic():
     h1 = run(build(edges, inf=10_000))
     h2 = run(build(edges, inf=10_000))
     assert h1 == h2
+
+
+@pytest.mark.parametrize("phase, send_rounds", [(0, [3, 6]), (1, [1, 4, 7]), (2, [2, 5])])
+def test_periodic_update_follows_phase(phase: int, send_rounds: list[int]) -> None:
+    node = DVNode("A", "AB", INF, period=3, phase=phase)
+    node.neighbors = {"B": 1}
+    node.on_start(0)
+    assert [t for t in range(1, 8) if node.on_tick(t)] == send_rounds
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"inf": 0}, {"period": 0}, {"period": 3, "phase": 3}, {"period": 3, "phase": -1}],
+)
+def test_invalid_dv_settings_are_rejected(kwargs: dict[str, int]) -> None:
+    settings = {"inf": INF, **kwargs}
+    with pytest.raises(ValueError):
+        DVNode("A", "AB", settings.pop("inf"), **settings)

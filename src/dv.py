@@ -11,14 +11,23 @@ class DVNode(Node):
         inf: int,
         *,
         period: int = 1,
+        phase: int = 0,
         split_horizon: bool = False,
         poison_reverse: bool = False,
         triggered: bool = False,
     ) -> None:
+        if type(inf) is not int or inf <= 0:
+            raise ValueError("inf must be a positive integer")
+        if type(period) is not int or period <= 0:
+            raise ValueError("period must be a positive integer")
+        if type(phase) is not int or not 0 <= phase < period:
+            raise ValueError("phase must be an integer in [0, period)")
         super().__init__(node_id)
         self.all_nodes = sorted(all_nodes)
         self.inf = inf
         self.period = period
+        # Gửi định kỳ ở các round t có (t - phase) chia hết cho period.
+        self.phase = phase
         self.split_horizon = split_horizon
         self.poison_reverse = poison_reverse
         self.triggered = triggered
@@ -80,7 +89,7 @@ class DVNode(Node):
         return self.advertise()
 
     def on_tick(self, t: int) -> list[Message]:
-        return self.advertise() if t % self.period == 0 else []
+        return self.advertise() if (t - self.phase) % self.period == 0 else []
 
     def on_message(self, msg: Message, t: int) -> list[Message]:
         nbr = msg.src

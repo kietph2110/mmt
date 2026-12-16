@@ -1,0 +1,19 @@
+[
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": null, "T": 3, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 3, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": null, "T": 5, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 5, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": null, "T": 10, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_init", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 10, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": 1, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": 1, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": 1, "T": 3, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": 1, "T": 3, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": 1, "T": 5, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": 1, "T": 5, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon", "n": 20, "k": 1, "T": 10, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": 1, "T": 10, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S3_down", "protocol": "LS", "variant": "ls", "n": 20, "k": 1, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []}
+]

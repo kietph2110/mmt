@@ -1,0 +1,21 @@
+{
+  "scenario": "S4",
+  "source_module": "src.s4",
+  "cases": [
+    {"topology": "chain", "cut": ["B", "C"], "dest": "C", "inf": 16},
+    {"topology": "triangle_with_tail", "cut": ["C", "D"], "dest": "D", "inf": 20}
+  ],
+  "settings": [
+    {"T": 1, "phases": {}},
+    {"T": 3, "phases": {"A": 0, "B": 1, "C": 2, "D": 0}}
+  ],
+  "variants": [
+    "plain",
+    "split_horizon",
+    "poison_reverse",
+    "plain+triggered",
+    "split_horizon+triggered",
+    "poison_reverse+triggered",
+    "ls"
+  ]
+}

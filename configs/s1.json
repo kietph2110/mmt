@@ -1,0 +1,20 @@
+[
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 10, "k": null, "T": 1, "cost_mode": "unit", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 10, "k": null, "T": 1, "cost_mode": "unit", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 10, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 10, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 10, "k": null, "T": 1, "cost_mode": "1-100", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 10, "k": null, "T": 1, "cost_mode": "1-100", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 1, "cost_mode": "unit", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 20, "k": null, "T": 1, "cost_mode": "unit", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 20, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 20, "k": null, "T": 1, "cost_mode": "1-100", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 20, "k": null, "T": 1, "cost_mode": "1-100", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 50, "k": null, "T": 1, "cost_mode": "unit", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 50, "k": null, "T": 1, "cost_mode": "unit", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 50, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 50, "k": null, "T": 1, "cost_mode": "1-10", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "DV", "variant": "split_horizon+triggered", "n": 50, "k": null, "T": 1, "cost_mode": "1-100", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []},
+  {"scenario": "S1", "protocol": "LS", "variant": "ls", "n": 50, "k": null, "T": 1, "cost_mode": "1-100", "seeds": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], "events": []}
+]

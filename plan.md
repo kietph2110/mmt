@@ -19,10 +19,10 @@ Sau Sprint 1–2, Người 1 ghép DV và LS vào `Simulator`, chạy cả hai t
 
 ## Sprint 1 — Người 2 — Distance Vector
 
-- [ ] Viết `src/dv.py` theo giao diện `Node`. Lưu vector mới nhất của từng node láng giềng. Dùng Bellman–Ford phân tán để chọn route có tổng link cost và cost do láng giềng quảng bá thấp nhất.
-- [ ] Tính lại route khi nhận vector hoặc khi có sự kiện `down`, `up`, `cost`. Xóa vector của láng giềng khi link đứt. Đánh dấu route có cost từ `INF` trở lên là không tới được.
-- [ ] Gửi update định kỳ mỗi `T` round. Khi bật triggered update, gửi thêm update nếu bảng định tuyến thay đổi. Chốt cách tạo vector gửi đi với Người 4.
-- [ ] Kiểm thử chi phí và next hop trên topology 5 node có đáp án tính tay. Kiểm tra route sau khi đứt link, nối lại link và đổi link cost.
+- [x] Viết `src/dv.py` theo giao diện `Node`. Lưu vector mới nhất của từng node láng giềng. Dùng Bellman–Ford phân tán để chọn route có tổng link cost và cost do láng giềng quảng bá thấp nhất.
+- [x] Tính lại route khi nhận vector hoặc khi có sự kiện `down`, `up`, `cost`. Xóa vector của láng giềng khi link đứt. Đánh dấu route có cost từ `INF` trở lên là không tới được.
+- [x] Gửi update định kỳ mỗi `T` round. Khi bật triggered update, gửi thêm update nếu bảng định tuyến thay đổi. Chốt cách tạo vector gửi đi với Người 4.
+- [x] Kiểm thử chi phí và next hop trên topology 5 node có đáp án tính tay. Kiểm tra route sau khi đứt link, nối lại link và đổi link cost.
 
 Bàn giao `src/dv.py`, cấu hình `T` và `INF`, cùng bộ test đạt để Người 1 tích hợp.
 
@@ -38,18 +38,18 @@ Bàn giao `src/ls.py` cùng bộ test đạt cho định tuyến, lọc LSA và 
 
 ## Sprint 3 — Người 4 — Count-to-infinity
 
-- [ ] Thêm split horizon để bỏ route có next hop là node nhận khi gửi vector. Thêm poison reverse để quảng bá route đó với cost `INF`.
-- [ ] Cho chuỗi A–B–C có link cost 1 hội tụ rồi ngắt B–C, dùng `INF = 16`. Chọn pha gửi định kỳ lệch nhau và ghi lại pha để chạy lại đúng kịch bản.
-- [ ] Chạy DV thường, split horizon và poison reverse với triggered update bật và tắt. Chạy thêm LS trên cùng kịch bản. Vẽ cost của A và B đến C theo từng round từ log.
-- [ ] Kiểm thử count-to-infinity trên chuỗi và dựng topology có vòng ba node để minh họa trường hợp split horizon và poison reverse vẫn có thể gặp vòng lặp.
+- [x] Thêm split horizon để bỏ route có next hop là node nhận khi gửi vector. Thêm poison reverse để quảng bá route đó với cost `INF`.
+- [x] Cho chuỗi A–B–C có link cost 1 hội tụ rồi ngắt B–C, dùng `INF = 16`. Chọn pha gửi định kỳ lệch nhau và ghi lại pha để chạy lại đúng kịch bản.
+- [x] Chạy DV thường, split horizon và poison reverse với triggered update bật và tắt. Chạy thêm LS trên cùng kịch bản. Vẽ cost của A và B đến C theo từng round từ log.
+- [x] Kiểm thử count-to-infinity trên chuỗi và dựng topology có vòng ba node để minh họa trường hợp split horizon và poison reverse vẫn có thể gặp vòng lặp.
 
 Bàn giao cấu hình S4, log theo round và biểu đồ tái tạo được cho Người 5. Log cần cho thấy cost của DV thường tăng qua các round, kèm kết quả của từng biến thể trên cùng kịch bản.
 
 ## Sprint 4 — Người 5 — Thí nghiệm
 
-- [ ] Viết `src/truth.py` để tính đáp án Dijkstra bằng `networkx`. Kiểm tra cost trong bảng định tuyến và lần theo next hop để xác nhận đường đi đến đúng đích với cùng cost.
-- [ ] Phối hợp với Người 1 chạy bộ test tích hợp trên ít nhất 100 topology ngẫu nhiên liên thông. Kiểm tra thêm topology mất liên thông, các sự kiện link và khả năng tái tạo kết quả khi dùng lại cùng seed.
-- [ ] Viết `src/runner.py` để đọc cấu hình JSON từ `configs/`. Ghép mỗi lượt chạy DV và LS theo cùng topology, sự kiện và seed. Dùng cùng `T` để tính ngưỡng `2T` cho cả hai giao thức.
+- [x] Viết `src/truth.py` để tính đáp án Dijkstra bằng `networkx`. Kiểm tra cost trong bảng định tuyến và lần theo next hop để xác nhận đường đi đến đúng đích với cùng cost.
+- [x] Phối hợp với Người 1 chạy bộ test tích hợp trên ít nhất 100 topology ngẫu nhiên liên thông. Kiểm tra thêm topology mất liên thông, các sự kiện link và khả năng tái tạo kết quả khi dùng lại cùng seed.
+- [x] Viết `src/runner.py` để đọc cấu hình JSON từ `configs/`. Ghép mỗi lượt chạy DV và LS theo cùng topology, sự kiện và seed. Dùng cùng `T` để tính ngưỡng `2T` cho cả hai giao thức.
 
 | Kịch bản | Tham số đề xuất và cách chạy |
 |---|---|
@@ -58,8 +58,8 @@ Bàn giao cấu hình S4, log theo round và biểu đồ tái tạo được ch
 | S3 — Chu kỳ update | Chạy với `T` bằng 1, 3, 5 và 10 round. |
 | S4 — Count-to-infinity | Dùng cấu hình và các biến thể DV do Người 4 bàn giao. Dùng LS để đối chiếu. |
 
-- [ ] Giữ bậc trung bình khoảng 3–4 cho topology ngẫu nhiên và chạy ít nhất 5 seed cho mỗi cấu hình. Xuất CSV từ runner với số round hội tụ, lượng message và entry, tỷ lệ route đúng, cost và số hop trung bình.
-- [ ] Tính trung bình và độ lệch chuẩn theo seed. Vẽ biểu đồ có tên, chú giải và đơn vị. Đối chiếu DV và LS với Dijkstra, so các biến thể với DV thường và so lượng update của DV với LS.
+- [x] Giữ bậc trung bình khoảng 3–4 cho topology ngẫu nhiên và chạy ít nhất 5 seed cho mỗi cấu hình. Xuất CSV từ runner với số round hội tụ, lượng message và entry, tỷ lệ route đúng, cost và số hop trung bình.
+- [x] Tính trung bình và độ lệch chuẩn theo seed. Vẽ biểu đồ có tên, chú giải và đơn vị. Đối chiếu DV và LS với Dijkstra, so các biến thể với DV thường và so lượng update của DV với LS.
 
 Bàn giao cấu hình, CSV và biểu đồ của cả S1–S4. Chạy lại cùng cấu hình và seed để xác nhận CSV khớp từng byte.
 

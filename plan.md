@@ -66,8 +66,8 @@ Bàn giao cấu hình, CSV và biểu đồ của cả S1–S4. Chạy lại cù
 ## Sprint 5 — Cả nhóm — Báo cáo và nộp bài
 
 - [ ] **Người 1** hoàn thiện Chương 1, Chương 3 và mục 7.2. Đưa ba hình topology vào mục 3.5, chuẩn bị bìa và bảng phân công đủ năm thành viên.
-- [ ] **Người 2** viết mục 2.1, 5.1, 6.1, 6.2 và chuẩn bị slide DV.
-- [ ] **Người 3** viết mục 2.3–2.5, 5.2, 6.3 và chuẩn bị slide LS.
+- [ ] **Người 2** viết mục 2.1, 5.1, 6.1, 6.2.
+- [ ] **Người 3** viết mục 2.3–2.5, 5.2, 6.3 và làm một bộ slide bảo vệ chung cho cả nhóm (khoảng 8–10 slide).
 - [ ] **Người 4** viết mục 2.2, 5.5, 7.1 và quay video demo dài 3–5 phút.
 - [ ] **Người 5** viết Chương 4, gồm mốc so sánh ở mục 4.4, và các mục 5.3, 5.4, 6.4. Ghép báo cáo PDF, mục lục, tài liệu tham khảo và phụ lục.
 - [ ] **Cả nhóm** rà bảng và biểu đồ theo CSV từ runner. Hoàn thiện nhật ký đóng góp, ghi nguồn trong Phụ lục E và khai báo hỗ trợ của AI trong Phụ lục B.

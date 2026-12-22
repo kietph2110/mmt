@@ -4,7 +4,7 @@
 
 Group 10, Topic 07, ET4230. Build original Distance Vector (DV) and Link State (LS) routing simulations that handle link failures, recovery, and cost changes. Compare convergence, update traffic, route cost, and hop count. Demonstrate count-to-infinity and the limits of DV mitigations. Run all four team scenarios and vary at least two parameters.
 
-Use the [assignment guide](docs/Nhom10_D07_Huong_dan.pdf) for project requirements and [plan.md](plan.md) for sprint ownership, handoffs, and progress.
+Use [plan.md](plan.md) for sprint ownership, handoffs, and progress.
 
 ## Ownership
 

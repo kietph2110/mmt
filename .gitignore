@@ -9,6 +9,5 @@ __pycache__/
 
 .env
 /.aws/
-/report/
 .DS_Store
 Thumbs.db

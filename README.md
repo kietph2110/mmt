@@ -6,7 +6,7 @@ Chương trình mô phỏng mạng chạy theo từng round. Theo lịch đặt 
 
 ## Cài đặt và chạy
 
-Cần Python 3.10 trở lên. Mở terminal tại thư mục dự án. Chạy lần lượt các lệnh để tạo môi trường ảo, cài thư viện, chạy kiểm thử và tạo hình.
+Cần Python 3.10 trở lên (nhóm chạy bằng Python 3.12). Các thư viện dùng ngoài thư viện chuẩn là pytest, matplotlib, networkx và pandas. Lần chạy kiểm tra gần nhất dùng pytest 9.2.0, matplotlib 3.11.2, networkx 3.7 và pandas 3.1.2. Mở terminal tại thư mục dự án. Chạy lần lượt các lệnh để tạo môi trường ảo, cài thư viện, chạy kiểm thử và tạo hình.
 
 Với GNU Make, tạo môi trường ảo `.venv` bằng lệnh sau.
 
@@ -20,7 +20,7 @@ Sau khi chạy `make venv`, tiếp tục từ dòng thứ hai trong khối lện
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pytest matplotlib networkx
+.\.venv\Scripts\python.exe -m pip install pytest matplotlib networkx pandas
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m plots.draw_topologies
 ```
@@ -30,7 +30,7 @@ python -m venv .venv
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install pytest matplotlib networkx
+python -m pip install pytest matplotlib networkx pandas
 python -m pytest -q
 python -m plots.draw_topologies
 ```
@@ -46,6 +46,29 @@ Lệnh chạy `plots.draw_topologies` tạo ba file PDF vector cho mục 3.5 tro
 - Topology ngẫu nhiên liên thông có 8 node, trung bình 3 liên kết mỗi node và chi phí từ 1 đến 10. Dùng seed 7 để tạo lại cùng topology. [random-seed-7.pdf](plots/figures/random-seed-7.pdf)
 
 Thêm `--output-dir` kèm đường dẫn để lưu hình vào thư mục khác.
+
+## Chạy thí nghiệm S1–S3
+
+Sau khi cài môi trường như trên, chạy từ thư mục gốc của dự án.
+
+```sh
+python -m src.runner
+python -m plots.experiment_plots
+```
+
+- `src.runner` đọc các file `configs/s1.json`, `configs/s2.json`, `configs/s3.json`, chạy DV và LS trên cùng topology, cùng sự kiện và cùng seed (20 seed cho mỗi cấu hình). Kết quả ghi vào `results/experiments_s1_s3.csv`.
+- `plots.experiment_plots` đọc file CSV trên, ghi bảng tóm tắt trung bình và độ lệch chuẩn vào `results/summary_s1_s3.csv`, rồi lưu hình S1, S2, S3 (PDF và PNG) vào `plots/figures/`. Hai hình `s1-cost-hops` và `s2-cost-hops` vẽ thêm chi phí và số chặng trung bình của tuyến.
+- `src.runner` nhận `--config <file hoặc thư mục>` và `--output <file csv>`. `plots.experiment_plots` nhận `--input <file csv>` và `--output-dir <thư mục>`. Dùng các tùy chọn này để chạy thử một kịch bản nhỏ mà không ghi đè kết quả đã có.
+
+Để kiểm tra kết quả tái lập được, chạy cùng một cấu hình hai lần rồi so hai file CSV.
+
+```sh
+python -m src.runner --config configs/s2.json --output check1.csv
+python -m src.runner --config configs/s2.json --output check2.csv
+cmp check1.csv check2.csv && echo "Khớp từng byte"
+```
+
+Trên Windows PowerShell, dùng `fc.exe /b check1.csv check2.csv` thay cho `cmp`.
 
 ## Kịch bản S4 — Count-to-infinity
 
@@ -69,24 +92,36 @@ python -m plots.s4_plots
 │   ├── core.py                     # Chạy mô phỏng theo round, xử lý sự kiện và đo hội tụ
 │   ├── dv.py                       # Distance Vector, split horizon, poison reverse, triggered update
 │   ├── ls.py                       # Link State: LSA, flooding, LSDB và Dijkstra
+│   ├── runner.py                   # Đọc configs/, chạy S1–S3 và ghi CSV
 │   ├── s4.py                       # Kịch bản S4 count-to-infinity, ghi CSV theo round
-│   └── topology.py                 # Tạo topology dạng chuỗi, tam giác và ngẫu nhiên
+│   ├── topology.py                 # Tạo topology dạng chuỗi, tam giác và ngẫu nhiên
+│   └── truth.py                    # Đáp án Dijkstra bằng networkx để kiểm tra bảng định tuyến
+├── configs/
+│   ├── s1.json                     # S1: hội tụ ban đầu theo số node và kiểu chi phí
+│   ├── s2.json                     # S2: đứt và nối k liên kết
+│   ├── s3.json                     # S3: chu kỳ cập nhật T
+│   └── s4.json                     # S4: count-to-infinity
+├── results/
+│   ├── experiments_s1_s3.csv       # Kết quả từng lượt chạy S1–S3
+│   ├── summary_s1_s3.csv           # Trung bình và độ lệch chuẩn theo cấu hình
+│   ├── s4_rounds.csv               # S4: chi phí và next hop theo từng round
+│   └── s4_summary.csv              # S4: số round, message, entry và vòng lặp
 ├── plots/
 │   ├── draw_topologies.py          # Tạo các hình PDF cho mục 3.5
+│   ├── experiment_plots.py         # Vẽ hình S1–S3 từ CSV trong results/
 │   ├── s4_plots.py                 # Vẽ hình S4 từ CSV trong results/
-│   └── figures/
-│       ├── chain.pdf               # Hình chuỗi A–B–C
-│       ├── triangle.pdf            # Hình vòng ba node
-│       └── random-seed-7.pdf       # Hình topology ngẫu nhiên với seed 7
-├── docs/
-│   └── Nhom10_D07_Huong_dan.pdf    # Tài liệu hướng dẫn đồ án
+│   └── figures/                    # Hình PDF và PNG do các script trên tạo ra
 ├── report/
-│   └── Chuong1_Chuong3.docx        # Bản thảo Chương 1 và Chương 3
+│   └── BaoCao_Nhom10_D07.pdf       # Báo cáo
+├── demo/
+│   └── README.md                   # Nơi để video và minh chứng chạy thử
 ├── tests/
 │   ├── conftest.py                 # Fixture topology 5 node dùng chung
 │   ├── test_core.py                # Kiểm thử giao diện node và giao thông điệp
 │   ├── test_dv.py                  # Kiểm thử DV, đối chiếu Dijkstra và tích hợp DV–LS
+│   ├── test_integration.py         # 100 topology ngẫu nhiên, so DV và LS với Dijkstra
 │   ├── test_ls.py                  # Kiểm thử LSA, flooding, LSDB và đồng bộ khi nối link
+│   ├── test_runner.py              # Kiểm thử runner và lệnh vẽ hình S1–S3
 │   ├── test_s4.py                  # Kiểm thử count-to-infinity và file CSV của S4
 │   ├── test_s4_plots.py            # Kiểm thử lệnh và nội dung hình S4
 │   ├── test_simulator_events.py    # Kiểm thử sự kiện liên kết, bộ đếm và hội tụ

@@ -86,5 +86,7 @@ def test_experiment_plots_cli(tmp_path: Path) -> None:
         "s1-convergence-messages.pdf", "s1-convergence-messages.png",
         "s2-topology-changes.pdf", "s2-topology-changes.png",
         "s3-update-period.pdf", "s3-update-period.png",
+        "s1-cost-hops.pdf", "s1-cost-hops.png",
+        "s2-cost-hops.pdf", "s2-cost-hops.png",
     }
     assert expected <= {p.name for p in fig_dir.iterdir()}

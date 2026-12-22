@@ -146,6 +146,47 @@ def plot_s3(df: pd.DataFrame, out_dir: Path) -> None:
     save_figure(fig, out_dir / "s3-update-period")
 
 
+def plot_cost_hops(df: pd.DataFrame, out_dir: Path) -> None:
+    """Vẽ chi phí và số chặng trung bình của tuyến sau khi hội tụ (S1 theo n, S2 theo k)."""
+    configs = [
+        ("S1", "n", "Số node n", "s1-cost-hops",
+         "S1: Chi phí và số chặng của tuyến sau hội tụ (chi phí 1–10, 20 seed)", "1-10"),
+        ("S2", "k", "Số lần thay đổi liên kết k (lần)", "s2-cost-hops",
+         "S2: Chi phí và số chặng của tuyến sau k thay đổi (n = 20, chi phí 1–10, 20 seed)", None),
+    ]
+    for scenario, key, xlabel, stem, title, cost_mode in configs:
+        sub = df[df["scenario"] == scenario]
+        if cost_mode is not None:
+            sub = sub[sub["cost_mode"] == cost_mode]
+        if sub.empty:
+            continue
+        stats = summarize(sub, [key, "protocol"])
+        dv = stats[stats["protocol"] == "DV"].sort_values(key)
+        ls = stats[stats["protocol"] == "LS"].sort_values(key)
+        xs = sorted(stats[key].unique())
+        x = np.arange(len(xs))
+        width = 0.35
+
+        fig = Figure(figsize=(10.5, 4.2), facecolor="white", layout="constrained")
+        ax_c, ax_h = fig.subplots(1, 2)
+        for ax, col, ylabel, heading in (
+            (ax_c, "cost", "Chi phí tuyến trung bình (đơn vị chi phí)", "Chi phí tuyến trung bình"),
+            (ax_h, "hops", "Số chặng trung bình (chặng)", "Số chặng trung bình"),
+        ):
+            ax.bar(x - width / 2, dv[col + "_mean"], width, yerr=dv[col + "_std"], capsize=4,
+                   color="#34445A", label="DV (SH + Triggered)")
+            ax.bar(x + width / 2, ls[col + "_mean"], width, yerr=ls[col + "_std"], capsize=4,
+                   color="#0072B2", label="Link State (LS)")
+            ax.set_title(heading)
+            ax.set_xlabel(xlabel)
+            ax.set_ylabel(ylabel)
+            ax.set_xticks(x, [str(int(v)) for v in xs])
+            ax.grid(axis="y", alpha=0.3)
+            ax.legend(fontsize=8)
+        fig.suptitle(title, fontsize=12, fontweight="bold")
+        save_figure(fig, out_dir / stem)
+
+
 def main() -> None:
     parser = ArgumentParser(description="Plot S1–S3 results and print summary tables.")
     parser.add_argument("--input", type=Path, default=Path("results/experiments_s1_s3.csv"))
@@ -158,6 +199,7 @@ def main() -> None:
     plot_s1(df, args.output_dir)
     plot_s2(df, args.output_dir)
     plot_s3(df, args.output_dir)
+    plot_cost_hops(df, args.output_dir)
 
     summary = summarize(df, ["scenario", "protocol", "variant", "n", "k", "T", "cost_mode"])
     summary_path = args.input.parent / "summary_s1_s3.csv"

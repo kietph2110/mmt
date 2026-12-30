@@ -84,6 +84,10 @@ python -m plots.s4_plots
 
 `src.s4` nhận `--output-dir <thư_mục>` để ghi CSV vào thư mục khác. `plots.s4_plots` nhận `--input-dir <thư_mục>` để đọc CSV từ thư mục khác và `--output-dir <thư_mục>` để lưu hình vào thư mục khác.
 
+## Web mô phỏng
+
+Trang `docs/index.html` đặt hai giao thức cạnh nhau, chạy cùng đồ thị và cùng sự kiện, hiện số vòng và số message hội tụ của từng bên. Dữ liệu trong trang là kết quả chạy bộ mô phỏng của nhóm, ghi lại và phát lại trên trình duyệt. Xem trực tuyến tại https://kietph2110.github.io/mmt/ hoặc mở file `docs/index.html` bằng Chrome hoặc Edge (không cần mạng).
+
 ## Cấu trúc thư mục
 
 ```text
